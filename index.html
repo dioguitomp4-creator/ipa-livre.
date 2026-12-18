@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101827">
+  <title>IPA Livre</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    *{box-sizing:border-box}body{margin:0;background:#0b1220;color:#eef2ff;font:16px system-ui,-apple-system,sans-serif}
+    main{max-width:720px;margin:0 auto;padding:34px 18px}.brand{font-size:30px;font-weight:800;letter-spacing:-1px}
+    .muted{color:#aab6cc}.panel{margin-top:24px;padding:22px;border:1px solid #29364d;border-radius:18px;background:#121d30}
+    h1{margin:0 0 8px;font-size:25px}label{display:block;margin:18px 0 8px;font-weight:650}
+    input{width:100%;padding:13px;border-radius:10px;border:1px solid #3a4962;background:#0b1424;color:white}
+    button{margin-top:18px;width:100%;padding:14px;border:0;border-radius:11px;background:#3478f6;color:white;font-weight:750;font-size:16px}
+    button:disabled{opacity:.55}#status{margin-top:16px;white-space:pre-wrap;overflow-wrap:anywhere}
+    .notice{font-size:13px;line-height:1.5;color:#aab6cc}.item{padding:12px 0;border-top:1px solid #29364d;overflow-wrap:anywhere}
+    a{color:#8db6ff}footer{margin-top:26px;color:#8190aa;font-size:12px}
+  </style>
+</head>
+<body>
+<main>
+  <div class="brand">IPA Livre</div>
+  <p class="muted">Envie e organize seus arquivos IPA.</p>
+  <section class="panel">
+    <h1>Enviar aplicativo</h1>
+    <p class="muted">Selecione um arquivo IPA de até 50 MB.</p>
+    <label for="ipa">Arquivo .ipa</label>
+    <input id="ipa" type="file" accept=".ipa,application/octet-stream">
+    <button id="send">Enviar arquivo</button>
+    <div id="status" role="status" aria-live="polite"></div>
+    <p class="notice">O IPA Livre apenas armazena o arquivo. O envio não assina o aplicativo nem garante instalação no iPhone. Instale somente apps de fontes confiáveis.</p>
+  </section>
+  <section class="panel">
+    <h2>Arquivos enviados nesta sessão</h2>
+    <div id="files" class="muted">Nenhum arquivo enviado ainda.</div>
+  </section>
+  <footer>IPA Livre · Limite configurado nesta página: 50 MB por arquivo.</footer>
+</main>
+<script>
+(() => {
+  const SUPABASE_URL = "COLE_AQUI_A_URL_BASE_DO_SUPABASE";
+  const SUPABASE_ANON_KEY = "COLE_AQUI_SUA_PUBLISHABLE_KEY";
+  const BUCKET = "ipa-files";
+  const MAX_BYTES = 50 * 1024 * 1024;
+  const status = document.getElementById("status");
+  const fileInput = document.getElementById("ipa");
+  const button = document.getElementById("send");
+  const list = document.getElementById("files");
+  const uploaded = [];
+
+  button.addEventListener("click", async () => {
+    const file = fileInput.files && fileInput.files[0];
+    if (!file) { status.textContent = "Escolha um arquivo .ipa primeiro."; return; }
+    if (!file.name.toLowerCase().endsWith(".ipa")) { status.textContent = "Selecione um arquivo com extensão .ipa."; return; }
+    if (file.size > MAX_BYTES) { status.textContent = "Arquivo maior que 50 MB. Escolha um arquivo menor."; return; }
+    if (SUPABASE_URL.includes("COLE_AQUI") || SUPABASE_ANON_KEY.includes("COLE_AQUI")) {
+      status.textContent = "Falta configurar a URL e a Publishable key do Supabase no código.";
+      return;
+    }
+    if (!window.supabase) { status.textContent = "Não foi possível carregar a biblioteca. Verifique sua conexão."; return; }
+    button.disabled = true;
+    status.textContent = "Enviando... mantenha esta página aberta.";
+    try {
+      const client = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+      const path = crypto.randomUUID() + "-" + safeName;
+      const { error } = await client.storage.from(BUCKET).upload(path, file, {
+        cacheControl: "3600", upsert: false, contentType: "application/octet-stream"
+      });
+      if (error) throw error;
+      uploaded.unshift({name:file.name, size:file.size, path});
+      list.innerHTML = "";
+      uploaded.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "item";
+        const name = document.createElement("strong");
+        name.textContent = item.name;
+        const detail = document.createElement("div");
+        detail.className = "muted";
+        detail.textContent = (item.size / 1024 / 1024).toFixed(2) + " MB · enviado";
+        const pathText = document.createElement("div");
+        pathText.className = "notice";
+        pathText.textContent = "Identificador: " + item.path;
+        row.append(name, detail, pathText);
+        list.append(row);
+      });
+      status.textContent = "Upload concluído! O arquivo está armazenado no bucket privado.";
+      fileInput.value = "";
+    } catch (err) {
+      status.textContent = "Não foi possível enviar: " + (err && err.message ? err.message : "erro desconhecido") +
+        "\nConfira se o bucket ipa-files existe e se a política INSERT para anon está configurada.";
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
+</script>
+</body>
+</html>
